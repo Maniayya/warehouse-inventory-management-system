@@ -1,0 +1,27 @@
+package com.maniayya.wms.config;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Contact;
+import io.swagger.v3.oas.models.info.Info;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Swagger / OpenAPI settings.
+ * Swagger UI: http://localhost:8080/swagger-ui.html
+ * Raw spec:   http://localhost:8080/v3/api-docs
+ */
+@Configuration
+public class OpenApiConfig {
+
+    @Bean
+    public OpenAPI wmsOpenApi() {
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Warehouse & Inventory Management System API")
+                        .version("v1")
+                        .description("REST API for products, warehouses, bin locations, inventory, "
+                                + "inbound receiving, outbound orders and stock movements.")
+                        .contact(new Contact().name("Maniayya E")));
+    }
+}
