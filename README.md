@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 1 (project setup, database schema, API docs) is done.
+> Status: in progress. Phase 2 (warehouses, locations and products APIs) is done.
 
 ## Tech stack
 
@@ -105,6 +105,17 @@ Key rules enforced in the database as well as in code: stock can never be negati
 reserved stock can never exceed stock on hand, and every inventory row carries a
 `version` column for optimistic locking.
 
+## API (so far)
+
+| Resource | Base path | Filters |
+| --- | --- | --- |
+| Warehouses | `/api/v1/warehouses` | `code`, `name`, `active` |
+| Locations | `/api/v1/warehouses/{warehouseId}/locations` | `code`, `type`, `active` |
+| Products | `/api/v1/products` | `sku`, `name`, `category`, `active` |
+
+Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists accept `page`,
+`size` (max 100) and `sort`. Errors share one JSON format.
+
 ## Run locally
 
 Prerequisites: Java 25, Docker Desktop.
@@ -143,7 +154,7 @@ Flyway creates all tables on the first start.
 ## Roadmap
 
 - [x] Phase 1: project setup, Flyway schema, Swagger, Docker Compose
-- [ ] Phase 2: warehouses, locations and products CRUD
+- [x] Phase 2: warehouses, locations and products CRUD
 - [ ] Phase 3: inventory view, transfers, movement history
 - [ ] Phase 4: inbound receiving and putaway
 - [ ] Phase 5: outbound allocate, pick, ship, cancel
