@@ -2,6 +2,7 @@ package com.maniayya.wms.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
@@ -40,6 +41,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessRuleException.class)
     ResponseEntity<ApiError> handleBusinessRule(BusinessRuleException ex, HttpServletRequest request) {
         return error(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), request);
+    }
+
+    /** Another request changed the same data, and the retry failed too. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ResponseEntity<ApiError> handleConcurrency(ConcurrencyFailureException ex, HttpServletRequest request) {
+        log.warn("Concurrent update on {}: {}", request.getRequestURI(), ex.getMessage());
+        return error(HttpStatus.CONFLICT, "The data was changed by another request, please try again", request);
     }
 
     /** A database constraint failed, for example two requests created the same SKU at once. */

@@ -5,6 +5,7 @@ import com.maniayya.wms.common.PageResponse;
 import com.maniayya.wms.exception.BusinessRuleException;
 import com.maniayya.wms.exception.ConflictException;
 import com.maniayya.wms.exception.NotFoundException;
+import com.maniayya.wms.inventory.InventoryRepository;
 import com.maniayya.wms.warehouse.dto.LocationRequest;
 import com.maniayya.wms.warehouse.dto.LocationResponse;
 import com.maniayya.wms.warehouse.entity.Location;
@@ -28,6 +29,7 @@ public class LocationService {
     private final LocationRepository locationRepository;
     private final LocationMapper locationMapper;
     private final WarehouseService warehouseService;
+    private final InventoryRepository inventoryRepository;
 
     public PageResponse<LocationResponse> search(
             Long warehouseId, String code, LocationType type, Boolean active, Pageable pageable) {
@@ -70,6 +72,9 @@ public class LocationService {
         if (locationRepository.existsByWarehouseIdAndCodeAndIdNot(warehouseId, request.code(), locationId)) {
             throw duplicateCode(request.code());
         }
+        if (Boolean.FALSE.equals(request.active())) {
+            requireNoStock(location);
+        }
         locationMapper.apply(request, location);
         locationRepository.flush();
         log.info("Updated location {} (id={})", location.getCode(), locationId);
@@ -79,8 +84,16 @@ public class LocationService {
     @Transactional
     public void deactivate(Long warehouseId, Long locationId) {
         Location location = find(warehouseId, locationId);
+        requireNoStock(location);
         location.setActive(false);
         log.info("Deactivated location {} (id={})", location.getCode(), locationId);
+    }
+
+    private void requireNoStock(Location location) {
+        if (inventoryRepository.existsByLocationIdAndQuantityOnHandGreaterThan(location.getId(), 0)) {
+            throw new BusinessRuleException(
+                    "Cannot deactivate location " + location.getCode() + " while it still holds stock");
+        }
     }
 
     private Location find(Long warehouseId, Long locationId) {

@@ -1,5 +1,7 @@
 package com.maniayya.wms.common;
 
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Locale;
@@ -24,12 +26,21 @@ public final class Filters {
         return (root, query, builder) -> builder.like(builder.lower(root.get(field)), pattern, ESCAPE);
     }
 
-    /** Exact match. */
+    /** Exact match. The field may be a path through relations, for example "location.warehouse.id". */
     public static <T> Specification<T> equalTo(String field, Object value) {
         if (value == null) {
             return Specification.unrestricted();
         }
-        return (root, query, builder) -> builder.equal(root.get(field), value);
+        return (root, query, builder) -> builder.equal(path(root, field), value);
+    }
+
+    private static Path<Object> path(Root<?> root, String field) {
+        String[] parts = field.split("\\.");
+        Path<Object> path = root.get(parts[0]);
+        for (int i = 1; i < parts.length; i++) {
+            path = path.get(parts[i]);
+        }
+        return path;
     }
 
     /** Stops % and _ typed by a user from acting as wildcards. */

@@ -2,8 +2,10 @@ package com.maniayya.wms.product;
 
 import com.maniayya.wms.common.Filters;
 import com.maniayya.wms.common.PageResponse;
+import com.maniayya.wms.exception.BusinessRuleException;
 import com.maniayya.wms.exception.ConflictException;
 import com.maniayya.wms.exception.NotFoundException;
+import com.maniayya.wms.inventory.InventoryRepository;
 import com.maniayya.wms.product.dto.ProductRequest;
 import com.maniayya.wms.product.dto.ProductResponse;
 import com.maniayya.wms.product.entity.Product;
@@ -24,6 +26,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
+    private final InventoryRepository inventoryRepository;
 
     public PageResponse<ProductResponse> search(
             String sku, String name, String category, Boolean active, Pageable pageable) {
@@ -57,6 +60,9 @@ public class ProductService {
         if (productRepository.existsBySkuAndIdNot(request.sku(), id)) {
             throw duplicateSku(request.sku());
         }
+        if (Boolean.FALSE.equals(request.active())) {
+            requireNoStock(product);
+        }
         productMapper.apply(request, product);
         productRepository.flush();   // write now so the response shows the new updatedAt
         log.info("Updated product {} (id={})", product.getSku(), id);
@@ -67,8 +73,16 @@ public class ProductService {
     @Transactional
     public void deactivate(Long id) {
         Product product = find(id);
+        requireNoStock(product);
         product.setActive(false);
         log.info("Deactivated product {} (id={})", product.getSku(), id);
+    }
+
+    private void requireNoStock(Product product) {
+        if (inventoryRepository.existsByProductIdAndQuantityOnHandGreaterThan(product.getId(), 0)) {
+            throw new BusinessRuleException(
+                    "Cannot deactivate product " + product.getSku() + " while it still has stock");
+        }
     }
 
     private Product find(Long id) {

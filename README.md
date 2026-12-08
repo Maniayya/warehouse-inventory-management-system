@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 2 (warehouses, locations and products APIs) is done.
+> Status: in progress. Phase 3 (inventory, stock transfers and movement history) is done.
 
 ## Tech stack
 
@@ -116,6 +116,15 @@ reserved stock can never exceed stock on hand, and every inventory row carries a
 Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists accept `page`,
 `size` (max 100) and `sort`. Errors share one JSON format.
 
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/inventory?productId=&warehouseId=&locationId=` | Stock by product, warehouse or location |
+| `POST /api/v1/inventory/transfer` | Move stock between locations |
+| `GET /api/v1/stock-movements?productId=&type=&from=&to=` | Stock movement history |
+
+Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
+retry, then return 409.
+
 ## Run locally
 
 Prerequisites: Java 25, Docker Desktop.
@@ -155,7 +164,7 @@ Flyway creates all tables on the first start.
 
 - [x] Phase 1: project setup, Flyway schema, Swagger, Docker Compose
 - [x] Phase 2: warehouses, locations and products CRUD
-- [ ] Phase 3: inventory view, transfers, movement history
+- [x] Phase 3: inventory view, transfers, movement history
 - [ ] Phase 4: inbound receiving and putaway
 - [ ] Phase 5: outbound allocate, pick, ship, cancel
 - [ ] Phase 6: stock adjustments with approval

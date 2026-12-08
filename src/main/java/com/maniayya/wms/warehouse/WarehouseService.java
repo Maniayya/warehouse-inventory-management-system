@@ -2,8 +2,10 @@ package com.maniayya.wms.warehouse;
 
 import com.maniayya.wms.common.Filters;
 import com.maniayya.wms.common.PageResponse;
+import com.maniayya.wms.exception.BusinessRuleException;
 import com.maniayya.wms.exception.ConflictException;
 import com.maniayya.wms.exception.NotFoundException;
+import com.maniayya.wms.inventory.InventoryRepository;
 import com.maniayya.wms.warehouse.dto.WarehouseRequest;
 import com.maniayya.wms.warehouse.dto.WarehouseResponse;
 import com.maniayya.wms.warehouse.entity.Warehouse;
@@ -24,6 +26,7 @@ public class WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
     private final WarehouseMapper warehouseMapper;
+    private final InventoryRepository inventoryRepository;
 
     public PageResponse<WarehouseResponse> search(String code, String name, Boolean active, Pageable pageable) {
         Specification<Warehouse> filter = Specification.allOf(List.of(
@@ -55,6 +58,9 @@ public class WarehouseService {
         if (warehouseRepository.existsByCodeAndIdNot(request.code(), id)) {
             throw duplicateCode(request.code());
         }
+        if (Boolean.FALSE.equals(request.active())) {
+            requireNoStock(warehouse);
+        }
         warehouseMapper.apply(request, warehouse);
         warehouseRepository.flush();
         log.info("Updated warehouse {} (id={})", warehouse.getCode(), id);
@@ -64,8 +70,16 @@ public class WarehouseService {
     @Transactional
     public void deactivate(Long id) {
         Warehouse warehouse = find(id);
+        requireNoStock(warehouse);
         warehouse.setActive(false);
         log.info("Deactivated warehouse {} (id={})", warehouse.getCode(), id);
+    }
+
+    private void requireNoStock(Warehouse warehouse) {
+        if (inventoryRepository.existsByLocationWarehouseIdAndQuantityOnHandGreaterThan(warehouse.getId(), 0)) {
+            throw new BusinessRuleException(
+                    "Cannot deactivate warehouse " + warehouse.getCode() + " while it still holds stock");
+        }
     }
 
     /** Also used by LocationService. */
