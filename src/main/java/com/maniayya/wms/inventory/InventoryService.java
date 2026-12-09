@@ -32,11 +32,8 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class InventoryService {
 
-    /** Replaced by the logged-in username in Phase 7. */
-    private static final String CURRENT_USER = "system";
-
     private final InventoryRepository inventoryRepository;
-    private final StockMovementRepository movementRepository;
+    private final StockService stockService;
     private final ProductRepository productRepository;
     private final LocationRepository locationRepository;
     private final InventoryMapper inventoryMapper;
@@ -70,27 +67,8 @@ public class InventoryService {
         Location to = findLocation(request.toLocationId());
         requireActive(to);
 
-        Inventory source = inventoryRepository.findByProductIdAndLocationId(product.getId(), from.getId())
-                .orElseThrow(() -> new BusinessRuleException(
-                        "No stock of " + product.getSku() + " in " + from.getCode()));
-        source.remove(request.quantity());
-
-        Inventory destination = inventoryRepository.findByProductIdAndLocationId(product.getId(), to.getId())
-                .orElseGet(() -> inventoryRepository.save(new Inventory(product, to)));
-        destination.add(request.quantity());
-
-        StockMovement movement = movementRepository.save(StockMovement.builder()
-                .product(product)
-                .fromLocation(from)
-                .toLocation(to)
-                .quantity(request.quantity())
-                .type(MovementType.TRANSFER)
-                .referenceNo(request.referenceNo())
-                .performedBy(CURRENT_USER)
-                .build());
-
-        log.info("Transferring {} x {} from {} to {}",
-                request.quantity(), product.getSku(), from.getCode(), to.getCode());
+        StockMovement movement = stockService.move(
+                product, from, to, request.quantity(), MovementType.TRANSFER, request.referenceNo());
         return inventoryMapper.toResponse(movement);
     }
 

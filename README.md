@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 3 (inventory, stock transfers and movement history) is done.
+> Status: in progress. Phase 4 (inbound orders: create, receive, putaway) is done.
 
 ## Tech stack
 
@@ -122,6 +122,13 @@ Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists ac
 | `POST /api/v1/inventory/transfer` | Move stock between locations |
 | `GET /api/v1/stock-movements?productId=&type=&from=&to=` | Stock movement history |
 
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/inbound-orders` | Create an inbound order (CREATED) |
+| `GET /api/v1/inbound-orders?status=&warehouseId=&orderNo=&supplier=` | List orders |
+| `POST /api/v1/inbound-orders/{id}/receive` | Receive goods into a RECEIVING location (RECEIVED) |
+| `POST /api/v1/inbound-orders/{id}/putaway` | Move goods to STORAGE locations (PUTAWAY_DONE) |
+
 Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
 retry, then return 409.
 
@@ -165,7 +172,7 @@ Flyway creates all tables on the first start.
 - [x] Phase 1: project setup, Flyway schema, Swagger, Docker Compose
 - [x] Phase 2: warehouses, locations and products CRUD
 - [x] Phase 3: inventory view, transfers, movement history
-- [ ] Phase 4: inbound receiving and putaway
+- [x] Phase 4: inbound receiving and putaway
 - [ ] Phase 5: outbound allocate, pick, ship, cancel
 - [ ] Phase 6: stock adjustments with approval
 - [ ] Phase 7: JWT security and roles
