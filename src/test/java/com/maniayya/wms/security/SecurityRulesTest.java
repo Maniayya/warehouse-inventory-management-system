@@ -1,14 +1,11 @@
 package com.maniayya.wms.security;
 
+import com.maniayya.wms.integration.IntegrationTest;
 import com.maniayya.wms.user.entity.Role;
 import com.maniayya.wms.user.entity.User;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
@@ -19,14 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The whole role table, through the real filter chain. Every call uses ids that do not exist,
  * so "allowed" shows up as 404 (or 400 for an empty body) and "not allowed" as 401 / 403.
- * Nothing is written. Needs the Docker database, like WmsApplicationTests.
+ * Nothing is written.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-class SecurityRulesTest {
-
-    @Autowired MockMvc mvc;
-    @Autowired JwtService jwtService;
+class SecurityRulesTest extends IntegrationTest {
 
     private String token(Role role) {
         User user = new User();
@@ -35,7 +27,7 @@ class SecurityRulesTest {
         return "Bearer " + jwtService.issue(user);
     }
 
-    private int call(HttpMethod method, String url, Role role) throws Exception {
+    private int statusOf(HttpMethod method, String url, Role role) throws Exception {
         MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, url)
                 .contentType(MediaType.APPLICATION_JSON).content("{}");
         if (role != null) {
@@ -60,9 +52,9 @@ class SecurityRulesTest {
 
     @Test
     void loginSwaggerAndHealthAreOpen() throws Exception {
-        assertAllowed(call(HttpMethod.POST, "/api/v1/auth/login", null));   // 400: empty body, but not 401
-        assertAllowed(call(HttpMethod.GET, "/v3/api-docs", null));
-        assertAllowed(call(HttpMethod.GET, "/actuator/health", null));
+        assertAllowed(statusOf(HttpMethod.POST, "/api/v1/auth/login", null));   // 400: empty body, but not 401
+        assertAllowed(statusOf(HttpMethod.GET, "/v3/api-docs", null));
+        assertAllowed(statusOf(HttpMethod.GET, "/actuator/health", null));
     }
 
     @Test
@@ -93,9 +85,9 @@ class SecurityRulesTest {
     @Test
     void everyRoleCanRead() throws Exception {
         for (Role role : Role.values()) {
-            assertAllowed(call(HttpMethod.GET, "/api/v1/products", role));
-            assertAllowed(call(HttpMethod.GET, "/api/v1/inventory", role));
-            assertAllowed(call(HttpMethod.GET, "/api/v1/auth/me", role));
+            assertAllowed(statusOf(HttpMethod.GET, "/api/v1/products", role));
+            assertAllowed(statusOf(HttpMethod.GET, "/api/v1/inventory", role));
+            assertAllowed(statusOf(HttpMethod.GET, "/api/v1/auth/me", role));
         }
     }
 
@@ -104,20 +96,20 @@ class SecurityRulesTest {
     @Test
     void onlyAdminChangesMasterData() throws Exception {
         for (String url : new String[]{"/api/v1/products", "/api/v1/warehouses", "/api/v1/warehouses/1/locations"}) {
-            assertDenied(call(HttpMethod.POST, url, Role.OPERATOR));
-            assertDenied(call(HttpMethod.POST, url, Role.MANAGER));
-            assertAllowed(call(HttpMethod.POST, url, Role.ADMIN));
+            assertDenied(statusOf(HttpMethod.POST, url, Role.OPERATOR));
+            assertDenied(statusOf(HttpMethod.POST, url, Role.MANAGER));
+            assertAllowed(statusOf(HttpMethod.POST, url, Role.ADMIN));
         }
-        assertDenied(call(HttpMethod.DELETE, "/api/v1/products/999999", Role.MANAGER));
-        assertAllowed(call(HttpMethod.DELETE, "/api/v1/products/999999", Role.ADMIN));
+        assertDenied(statusOf(HttpMethod.DELETE, "/api/v1/products/999999", Role.MANAGER));
+        assertAllowed(statusOf(HttpMethod.DELETE, "/api/v1/products/999999", Role.ADMIN));
     }
 
     @Test
     void onlyAdminManagesUsers() throws Exception {
-        assertDenied(call(HttpMethod.GET, "/api/v1/users", Role.OPERATOR));
-        assertDenied(call(HttpMethod.GET, "/api/v1/users", Role.MANAGER));
-        assertAllowed(call(HttpMethod.GET, "/api/v1/users", Role.ADMIN));
-        assertDenied(call(HttpMethod.POST, "/api/v1/users", Role.MANAGER));
+        assertDenied(statusOf(HttpMethod.GET, "/api/v1/users", Role.OPERATOR));
+        assertDenied(statusOf(HttpMethod.GET, "/api/v1/users", Role.MANAGER));
+        assertAllowed(statusOf(HttpMethod.GET, "/api/v1/users", Role.ADMIN));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/users", Role.MANAGER));
     }
 
     // ------------------------------------------------------------ reports: MANAGER and above
@@ -125,24 +117,24 @@ class SecurityRulesTest {
     @Test
     void onlyManagersSeeReports() throws Exception {
         for (String url : new String[]{"low-stock", "stock-valuation", "top-moving", "daily-summary", "low-stock/alerts"}) {
-            assertDenied(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.OPERATOR));
-            assertAllowed(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.MANAGER));
-            assertAllowed(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.ADMIN));
+            assertDenied(statusOf(HttpMethod.GET, "/api/v1/reports/" + url, Role.OPERATOR));
+            assertAllowed(statusOf(HttpMethod.GET, "/api/v1/reports/" + url, Role.MANAGER));
+            assertAllowed(statusOf(HttpMethod.GET, "/api/v1/reports/" + url, Role.ADMIN));
         }
         // POST /check writes alerts, so here only the refusals are tried
-        assertDenied(call(HttpMethod.POST, "/api/v1/reports/low-stock/check", null));
-        assertDenied(call(HttpMethod.POST, "/api/v1/reports/low-stock/check", Role.OPERATOR));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/reports/low-stock/check", null));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/reports/low-stock/check", Role.OPERATOR));
     }
 
     // ------------------------------------------------------------ bulk upload: ADMIN
 
     @Test
     void onlyAdminUploadsFiles() throws Exception {
-        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", null));
-        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", Role.OPERATOR));
-        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", Role.MANAGER));
-        assertAllowed(call(HttpMethod.POST, "/api/v1/uploads/products", Role.ADMIN));   // 415: not multipart
-        assertAllowed(call(HttpMethod.GET, "/api/v1/uploads", Role.OPERATOR));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/uploads/products", null));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/uploads/products", Role.OPERATOR));
+        assertDenied(statusOf(HttpMethod.POST, "/api/v1/uploads/products", Role.MANAGER));
+        assertAllowed(statusOf(HttpMethod.POST, "/api/v1/uploads/products", Role.ADMIN));   // 415: not multipart
+        assertAllowed(statusOf(HttpMethod.GET, "/api/v1/uploads", Role.OPERATOR));
     }
 
     // ------------------------------------------------------------ operations: OPERATOR and above
@@ -154,9 +146,9 @@ class SecurityRulesTest {
                 "/api/v1/outbound-orders/999999/pick", "/api/v1/outbound-orders/999999/ship",
                 "/api/v1/adjustments", "/api/v1/inventory/transfer"};
         for (String url : urls) {
-            assertDenied(call(HttpMethod.POST, url, null));
+            assertDenied(statusOf(HttpMethod.POST, url, null));
             for (Role role : Role.values()) {
-                assertAllowed(call(HttpMethod.POST, url, role));
+                assertAllowed(statusOf(HttpMethod.POST, url, role));
             }
         }
     }
@@ -167,9 +159,9 @@ class SecurityRulesTest {
     void onlyManagersDecideAdjustments() throws Exception {
         for (String action : new String[]{"approve", "reject"}) {
             String url = "/api/v1/adjustments/999999/" + action;
-            assertDenied(call(HttpMethod.POST, url, Role.OPERATOR));
-            assertAllowed(call(HttpMethod.POST, url, Role.MANAGER));
-            assertAllowed(call(HttpMethod.POST, url, Role.ADMIN));
+            assertDenied(statusOf(HttpMethod.POST, url, Role.OPERATOR));
+            assertAllowed(statusOf(HttpMethod.POST, url, Role.MANAGER));
+            assertAllowed(statusOf(HttpMethod.POST, url, Role.ADMIN));
         }
     }
 }

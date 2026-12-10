@@ -1,13 +1,12 @@
 package com.maniayya.wms;
 
+import com.maniayya.wms.integration.IntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class WmsApplicationTests {
+/** The application starts, and Flyway's schema matches the entities. */
+class WmsApplicationTests extends IntegrationTest {
 
-	@Test
-	void contextLoads() {
-	}
-
+    @Test
+    void contextLoads() {
+    }
 }

@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 9 (reports and low-stock alerts) is done.
+> Status: in progress. Phase 10 (tests and Postman collection) is done.
 
 ## Tech stack
 
@@ -19,6 +19,7 @@ SCM / DOMS / WMS platform.
 | Security | Spring Security, stateless JWT (HS256), BCrypt, role hierarchy |
 | API docs | springdoc-openapi (Swagger UI) |
 | Build | Maven |
+| Testing | JUnit, Mockito, Testcontainers (real PostgreSQL), JaCoCo |
 | Local infra | Docker Compose |
 
 ## Database design
@@ -220,6 +221,22 @@ Flyway creates all tables on the first start.
 | http://localhost:8080/v3/api-docs | OpenAPI spec (JSON) |
 | http://localhost:8080/actuator/health | Health check |
 
+## Tests
+
+Docker must be running. The tests start their own throwaway PostgreSQL (Testcontainers), so they
+never touch your data and do not need `docker compose up`.
+
+```bash
+./mvnw test      # all tests
+./mvnw verify    # tests, jar, and a build failure if any service class is below 70% line coverage
+open target/site/jacoco/index.html   # coverage report
+```
+
+## Postman
+
+Import [postman/wms.postman_collection.json](postman/wms.postman_collection.json) and run the folders
+in order against a running app. Logging in stores the token and created ids are saved automatically.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -244,5 +261,5 @@ Flyway creates all tables on the first start.
 - [x] Phase 7: JWT security and roles
 - [x] Phase 8: async bulk CSV upload
 - [x] Phase 9: reports and low-stock alerts
-- [ ] Phase 10: unit and integration tests
+- [x] Phase 10: unit and integration tests
 - [ ] Phase 11: Dockerfile, deployment, seed data
