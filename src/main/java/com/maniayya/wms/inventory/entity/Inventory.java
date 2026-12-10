@@ -70,6 +70,38 @@ public class Inventory extends BaseEntity {
         quantityOnHand -= quantity;
     }
 
+    /** Promises free stock to an order. On-hand does not change yet. */
+    public void reserve(int quantity) {
+        requirePositive(quantity);
+        if (quantity > getQuantityAvailable()) {
+            throw new BusinessRuleException("Cannot reserve " + quantity + " of " + product.getSku() + " in "
+                    + location.getCode() + ": only " + getQuantityAvailable() + " available");
+        }
+        quantityReserved += quantity;
+    }
+
+    /** Gives a promise back (order cancelled). */
+    public void release(int quantity) {
+        requirePositive(quantity);
+        requireReserved(quantity);
+        quantityReserved -= quantity;
+    }
+
+    /** Takes reserved stock out of the location: reserved and on-hand both go down. */
+    public void pick(int quantity) {
+        requirePositive(quantity);
+        requireReserved(quantity);
+        quantityReserved -= quantity;
+        quantityOnHand -= quantity;
+    }
+
+    private void requireReserved(int quantity) {
+        if (quantity > quantityReserved) {
+            throw new BusinessRuleException("Only " + quantityReserved + " of " + product.getSku()
+                    + " is reserved in " + location.getCode() + ", cannot use " + quantity);
+        }
+    }
+
     private static void requirePositive(int quantity) {
         if (quantity <= 0) {
             throw new BusinessRuleException("Quantity must be greater than 0");

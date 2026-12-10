@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 4 (inbound orders: create, receive, putaway) is done.
+> Status: in progress. Phase 7 (JWT security and roles) is done.
 
 ## Tech stack
 
@@ -16,6 +16,7 @@ SCM / DOMS / WMS platform.
 | Language | Java 25 |
 | Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Actuator) |
 | Database | PostgreSQL 16, schema managed by Flyway |
+| Security | Spring Security, stateless JWT (HS256), BCrypt, role hierarchy |
 | API docs | springdoc-openapi (Swagger UI) |
 | Build | Maven |
 | Local infra | Docker Compose |
@@ -105,7 +106,33 @@ Key rules enforced in the database as well as in code: stock can never be negati
 reserved stock can never exceed stock on hand, and every inventory row carries a
 `version` column for optimistic locking.
 
+## Security and roles
+
+Every endpoint except login, Swagger and health needs `Authorization: Bearer <token>`.
+Get a token from `POST /api/v1/auth/login`. Tokens last 60 minutes.
+
+| Role | Can do (and everything the roles below it can) |
+| --- | --- |
+| `OPERATOR` | Read everything; receive, put away, transfer, allocate, pick, ship, request adjustments |
+| `MANAGER` | Approve and reject adjustments |
+| `ADMIN` | Manage users; create, change and delete warehouses, locations and products |
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"Admin@12345"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/products
+```
+
+In Swagger UI click **Authorize** and paste the token. In the `dev` profile the first admin is
+`admin` / `Admin@12345`; other environments must set `JWT_SECRET` and `ADMIN_PASSWORD`.
+
 ## API (so far)
+
+| Endpoint | What |
+| --- | --- |
+| `POST /api/v1/auth/login` | Log in, returns a JWT (public) |
+| `GET /api/v1/auth/me` | The logged-in user |
+| `GET/POST/PUT /api/v1/users` | Manage users (ADMIN) |
 
 | Resource | Base path | Filters |
 | --- | --- | --- |
@@ -128,6 +155,19 @@ Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists ac
 | `GET /api/v1/inbound-orders?status=&warehouseId=&orderNo=&supplier=` | List orders |
 | `POST /api/v1/inbound-orders/{id}/receive` | Receive goods into a RECEIVING location (RECEIVED) |
 | `POST /api/v1/inbound-orders/{id}/putaway` | Move goods to STORAGE locations (PUTAWAY_DONE) |
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/outbound-orders` | Create a sales order (CREATED) |
+| `GET /api/v1/outbound-orders?status=&warehouseId=&orderNo=&customer=` | List orders |
+| `POST /api/v1/outbound-orders/{id}/allocate` | Reserve stock, oldest first (ALLOCATED) |
+| `POST /api/v1/outbound-orders/{id}/pick` | Take reserved stock out (PICKED) |
+| `POST /api/v1/outbound-orders/{id}/ship` | Close the order (SHIPPED) |
+| `POST /api/v1/outbound-orders/{id}/cancel` | Release reservations (CANCELLED) |
+| `POST /api/v1/adjustments` | Request a stock correction (+/-); applied at once up to the threshold, otherwise PENDING |
+| `GET /api/v1/adjustments?status=&productId=&locationId=` | List adjustments |
+| `POST /api/v1/adjustments/{id}/approve` | Approve a PENDING adjustment, stock changes now |
+| `POST /api/v1/adjustments/{id}/reject` | Reject a PENDING adjustment |
 
 Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
 retry, then return 409.
@@ -165,6 +205,9 @@ Flyway creates all tables on the first start.
 | `DB_URL` | `jdbc:postgresql://localhost:5433/wms` | JDBC URL |
 | `DB_USER` | `wms_user` | Database user |
 | `DB_PASS` | `wms_pass` | Database password |
+| `JWT_SECRET` | dev profile only | Signs tokens, 32+ characters. The app will not start without it outside `dev` |
+| `ADMIN_USERNAME` | `admin` | First admin, created only when no user exists |
+| `ADMIN_PASSWORD` | dev profile only | Password of the first admin |
 | `SPRING_PROFILES_ACTIVE` | `dev` | `dev` (local) or `docker` |
 
 ## Roadmap
@@ -173,9 +216,9 @@ Flyway creates all tables on the first start.
 - [x] Phase 2: warehouses, locations and products CRUD
 - [x] Phase 3: inventory view, transfers, movement history
 - [x] Phase 4: inbound receiving and putaway
-- [ ] Phase 5: outbound allocate, pick, ship, cancel
-- [ ] Phase 6: stock adjustments with approval
-- [ ] Phase 7: JWT security and roles
+- [x] Phase 5: outbound allocate, pick, ship, cancel
+- [x] Phase 6: stock adjustments with approval
+- [x] Phase 7: JWT security and roles
 - [ ] Phase 8: async bulk CSV upload
 - [ ] Phase 9: reports and low-stock alerts
 - [ ] Phase 10: unit and integration tests
