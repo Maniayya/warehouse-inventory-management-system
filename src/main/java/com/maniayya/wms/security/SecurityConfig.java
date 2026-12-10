@@ -32,9 +32,9 @@ import java.nio.charset.StandardCharsets;
  *
  *   public     login, Swagger, health
  *   ADMIN      /users, CSV uploads, and creating / changing / deleting warehouses, locations and products
- *   MANAGER    approve and reject adjustments
+ *   MANAGER    approve and reject adjustments, reports and low-stock alerts
  *   OPERATOR   every other change: receive, putaway, transfer, allocate, pick, ship, request adjustments
- *   any role   all GET requests
+ *   any role   all other GET requests
  *
  * ADMIN includes MANAGER and MANAGER includes OPERATOR (role hierarchy below).
  */
@@ -63,6 +63,7 @@ public class SecurityConfig {
                     auth.requestMatchers("/actuator/health/**").permitAll();
 
                     auth.requestMatchers(API + "/users/**").hasRole("ADMIN");
+                    auth.requestMatchers(API + "/reports/**").hasRole("MANAGER");
                     // a CSV upload creates products, so it needs the same role as creating one
                     auth.requestMatchers(HttpMethod.POST, API + "/uploads/**").hasRole("ADMIN");
                     auth.requestMatchers(HttpMethod.POST, API + "/adjustments/*/approve", API + "/adjustments/*/reject")

@@ -29,6 +29,10 @@ spring:
 wms:
   adjustment:
     approval-threshold: 10   # an adjustment of more than 10 units needs a manager
+  reports:
+    time-zone: ${APP_TIME_ZONE:Asia/Kolkata}   # where a "day" starts and ends
+  alerts:
+    low-stock-cron: "0 0 8 * * *"              # every day at 08:00; "-" switches the job off
   security:
     jwt-secret: ${JWT_SECRET:}          # required (32+ characters); no default outside dev
     jwt-expiry-minutes: 60

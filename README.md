@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 8 (async bulk CSV upload) is done.
+> Status: in progress. Phase 9 (reports and low-stock alerts) is done.
 
 ## Tech stack
 
@@ -114,7 +114,7 @@ Get a token from `POST /api/v1/auth/login`. Tokens last 60 minutes.
 | Role | Can do (and everything the roles below it can) |
 | --- | --- |
 | `OPERATOR` | Read everything; receive, put away, transfer, allocate, pick, ship, request adjustments |
-| `MANAGER` | Approve and reject adjustments |
+| `MANAGER` | Approve and reject adjustments; reports and low-stock alerts |
 | `ADMIN` | Manage users; upload CSV files; create, change and delete warehouses, locations and products |
 
 ```bash
@@ -171,6 +171,12 @@ Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists ac
 | `POST /api/v1/uploads/products` | Bulk-create products from a CSV file; returns 202 and a job (ADMIN) |
 | `GET /api/v1/uploads/{id}` | Job progress and the rows that failed |
 | `GET /api/v1/uploads?status=` | List upload jobs |
+| `GET /api/v1/reports/low-stock?warehouseId=&category=` | Products with free stock below their reorder level |
+| `GET /api/v1/reports/stock-valuation?warehouseId=` | Value of stock on hand, by warehouse and category |
+| `GET /api/v1/reports/top-moving?days=&limit=&warehouseId=` | Most picked products |
+| `GET /api/v1/reports/daily-summary?date=&warehouseId=` | Movement totals for one day |
+| `GET /api/v1/reports/low-stock/alerts?status=` | Alerts raised by the daily job |
+| `POST /api/v1/reports/low-stock/check` | Run the low-stock check now |
 
 Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
 retry, then return 409.
@@ -224,6 +230,7 @@ Flyway creates all tables on the first start.
 | `JWT_SECRET` | dev profile only | Signs tokens, 32+ characters. The app will not start without it outside `dev` |
 | `ADMIN_USERNAME` | `admin` | First admin, created only when no user exists |
 | `ADMIN_PASSWORD` | dev profile only | Password of the first admin |
+| `APP_TIME_ZONE` | `Asia/Kolkata` | Time zone for report days and the 08:00 low-stock job |
 | `SPRING_PROFILES_ACTIVE` | `dev` | `dev` (local) or `docker` |
 
 ## Roadmap
@@ -236,6 +243,6 @@ Flyway creates all tables on the first start.
 - [x] Phase 6: stock adjustments with approval
 - [x] Phase 7: JWT security and roles
 - [x] Phase 8: async bulk CSV upload
-- [ ] Phase 9: reports and low-stock alerts
+- [x] Phase 9: reports and low-stock alerts
 - [ ] Phase 10: unit and integration tests
 - [ ] Phase 11: Dockerfile, deployment, seed data

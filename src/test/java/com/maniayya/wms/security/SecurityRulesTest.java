@@ -120,6 +120,20 @@ class SecurityRulesTest {
         assertDenied(call(HttpMethod.POST, "/api/v1/users", Role.MANAGER));
     }
 
+    // ------------------------------------------------------------ reports: MANAGER and above
+
+    @Test
+    void onlyManagersSeeReports() throws Exception {
+        for (String url : new String[]{"low-stock", "stock-valuation", "top-moving", "daily-summary", "low-stock/alerts"}) {
+            assertDenied(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.OPERATOR));
+            assertAllowed(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.MANAGER));
+            assertAllowed(call(HttpMethod.GET, "/api/v1/reports/" + url, Role.ADMIN));
+        }
+        // POST /check writes alerts, so here only the refusals are tried
+        assertDenied(call(HttpMethod.POST, "/api/v1/reports/low-stock/check", null));
+        assertDenied(call(HttpMethod.POST, "/api/v1/reports/low-stock/check", Role.OPERATOR));
+    }
+
     // ------------------------------------------------------------ bulk upload: ADMIN
 
     @Test

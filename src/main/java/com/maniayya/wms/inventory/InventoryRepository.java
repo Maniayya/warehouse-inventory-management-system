@@ -38,6 +38,17 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long>, Jpa
                                     @Param("warehouseId") Long warehouseId,
                                     @Param("types") Collection<LocationType> types);
 
+    /** Everything physically in stock, for reports. A null warehouse means all of them. */
+    @Query("""
+            select i from Inventory i
+            join fetch i.product
+            join fetch i.location l
+            join fetch l.warehouse w
+            where i.quantityOnHand > 0
+              and (:warehouseId is null or w.id = :warehouseId)
+            """)
+    List<Inventory> findStock(@Param("warehouseId") Long warehouseId);
+
     // Used to block deactivating something that still holds stock
     boolean existsByProductIdAndQuantityOnHandGreaterThan(Long productId, int quantity);
 
