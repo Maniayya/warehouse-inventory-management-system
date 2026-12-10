@@ -27,8 +27,9 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Warehouse & Inventory Management System API")
                         .version("v1")
-                        .description("REST API for products, warehouses, bin locations, inventory, "
-                                + "inbound receiving, outbound orders and stock movements.")
+                        .description("Warehouses, bin locations, products and inventory; inbound receiving, "
+                                + "outbound orders, adjustments with approval, CSV uploads and reports. "
+                                + "Log in with POST /api/v1/auth/login, then use the Authorize button.")
                         .contact(new Contact().name("Maniayya E")));
     }
 }

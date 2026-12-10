@@ -1,0 +1,6 @@
+# send Docker only what the build needs, so no local file (or secret) ends up in an image
+*
+!mvnw
+!pom.xml
+!.mvn
+!src

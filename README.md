@@ -1,26 +1,125 @@
 # Warehouse & Inventory Management System (WMS)
 
-A backend REST API for running a warehouse: products (SKUs), warehouses and bin locations,
-stock levels, inbound receiving and putaway, outbound order allocation, picking and shipping,
-stock adjustments with approval, bulk CSV uploads and inventory reports.
+A backend REST API for running a warehouse: products and bin locations, stock levels, inbound
+receiving and putaway, FIFO order allocation, picking and shipping, stock adjustments with
+approval, bulk CSV import and inventory reports.
 
-Built to apply real warehouse-management concepts from industry experience on an enterprise
+Built to apply warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 10 (tests and Postman collection) is done.
+![Swagger UI](docs/images/swagger-ui.png)
+
+## What it shows
+
+- **Stock that cannot go wrong:** every change is one transaction with an audit record, guarded by
+  database constraints and optimistic locking (retry once, then HTTP 409).
+- **Real warehouse flows:** receive → put away → allocate (first in, first out) → pick → ship.
+- **Security:** stateless JWT, BCrypt, three roles in a hierarchy.
+- **Background work:** CSV import on a bounded thread pool; a scheduled low-stock job.
+- **Tests:** unit tests and integration tests against a real PostgreSQL (Testcontainers), with a
+  coverage gate in the build.
+
+## Quick start (only Docker needed)
+
+```bash
+cp .env.example .env      # then fill in JWT_SECRET, ADMIN_PASSWORD and DEMO_PASSWORD
+docker compose --profile app up --build
+```
+
+Open http://localhost:8080/swagger-ui.html, call `POST /api/v1/auth/login`, then click
+**Authorize** and paste the token.
+
+The first start loads demo data: 2 warehouses, 20 locations and 50 products with stock (some of
+them low).
+
+| User | Role | Password |
+| --- | --- | --- |
+| `admin` | ADMIN | your `ADMIN_PASSWORD` |
+| `manager` | MANAGER | your `DEMO_PASSWORD` |
+| `operator` | OPERATOR | your `DEMO_PASSWORD` |
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"manager","password":"<DEMO_PASSWORD>"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/reports/low-stock
+```
 
 ## Tech stack
 
 | Area | Technology |
 | --- | --- |
-| Language | Java 25 |
-| Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Actuator) |
+| Language / framework | Java 25, Spring Boot 4 (Web MVC, Data JPA, Validation, Actuator) |
 | Database | PostgreSQL 16, schema managed by Flyway |
-| Security | Spring Security, stateless JWT (HS256), BCrypt, role hierarchy |
+| Security | Spring Security, JWT (HS256), BCrypt |
 | API docs | springdoc-openapi (Swagger UI) |
-| Build | Maven |
-| Testing | JUnit, Mockito, Testcontainers (real PostgreSQL), JaCoCo |
-| Local infra | Docker Compose |
+| Testing | JUnit, Mockito, Testcontainers, JaCoCo |
+| Build and run | Maven, Docker (multi-stage), Docker Compose |
+
+## Architecture
+
+Package by feature: each feature has its own controller, service, repository, DTOs and entities.
+
+```mermaid
+flowchart LR
+    client([Client]) --> security[JWT and role check]
+    security --> controller[Controllers<br/>validate DTOs]
+    controller --> service[Services<br/>business rules, transactions]
+    service --> stock[StockService<br/>the only way stock changes]
+    service --> repo[Repositories]
+    stock --> repo
+    repo --> db[(PostgreSQL)]
+    controller -. errors .-> handler[GlobalExceptionHandler<br/>one JSON error format]
+    upload[Upload thread pool] --> service
+    scheduler[Daily low-stock job] --> service
+```
+
+## Order flows
+
+Inbound order:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> CREATED
+    CREATED --> RECEIVED: receive into the dock
+    RECEIVED --> PUTAWAY_DONE: put away to storage
+```
+
+Outbound order:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> CREATED
+    CREATED --> ALLOCATED: allocate, reserve oldest stock
+    ALLOCATED --> PICKED: pick, stock leaves the bin
+    PICKED --> SHIPPED: ship
+    CREATED --> CANCELLED: cancel
+    ALLOCATED --> CANCELLED: cancel, release
+```
+
+Stock adjustment:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> APPROVED: 10 units or fewer
+    [*] --> PENDING: more than 10 units
+    PENDING --> APPROVED: manager approves, stock changes
+    PENDING --> REJECTED: manager rejects
+```
+
+## Business rules and where they live
+
+| Rule | How it is enforced |
+| --- | --- |
+| Stock never goes negative; reserved never exceeds on hand | `Inventory` methods, plus database `CHECK` constraints |
+| Every stock change is transactional and recorded | All changes go through `StockService`, which writes a `StockMovement` |
+| Goods arrive in RECEIVING and are put away to STORAGE | `InboundOrderService` checks location types |
+| Allocation is first in, first out and all or nothing | `StockService.reserveFifo` |
+| Big adjustments need a manager | `StockAdjustmentService`, threshold in `application.yml` |
+| Concurrent updates are safe | `@Version` columns, one retry, then 409 |
+| Only valid status changes | Each service checks the current status (422) |
 
 ## Database design
 
@@ -39,6 +138,9 @@ erDiagram
     PRODUCTS ||--o{ OUTBOUND_ORDER_LINES : ordered
     PRODUCTS ||--o{ STOCK_ADJUSTMENTS : corrected
     LOCATIONS ||--o{ STOCK_ADJUSTMENTS : at
+    OUTBOUND_ORDER_LINES ||--o{ OUTBOUND_ALLOCATIONS : reserved_by
+    INVENTORY ||--o{ OUTBOUND_ALLOCATIONS : reserved_from
+    PRODUCTS ||--o{ LOW_STOCK_ALERTS : raises
 
     WAREHOUSES {
         bigint id PK
@@ -101,39 +203,27 @@ erDiagram
     }
 ```
 
-Also: `users` (login and roles) and `upload_jobs` (async CSV upload tracking).
-
-Key rules enforced in the database as well as in code: stock can never be negative,
-reserved stock can never exceed stock on hand, and every inventory row carries a
-`version` column for optimistic locking.
+Also: `users` (login and roles) and `upload_jobs` (CSV import tracking).
 
 ## Security and roles
 
-Every endpoint except login, Swagger and health needs `Authorization: Bearer <token>`.
-Get a token from `POST /api/v1/auth/login`. Tokens last 60 minutes.
+Every endpoint except login, Swagger and health needs `Authorization: Bearer <token>`. Tokens last
+60 minutes.
 
 | Role | Can do (and everything the roles below it can) |
 | --- | --- |
-| `OPERATOR` | Read everything; receive, put away, transfer, allocate, pick, ship, request adjustments |
+| `OPERATOR` | Read everything except users and reports; receive, put away, transfer, allocate, pick, ship, request adjustments |
 | `MANAGER` | Approve and reject adjustments; reports and low-stock alerts |
 | `ADMIN` | Manage users; upload CSV files; create, change and delete warehouses, locations and products |
 
-```bash
-TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"Admin@12345"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
-curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/products
-```
+## API
 
-In Swagger UI click **Authorize** and paste the token. In the `dev` profile the first admin is
-`admin` / `Admin@12345`; other environments must set `JWT_SECRET` and `ADMIN_PASSWORD`.
+Full request and response details are in Swagger UI.
 
-## API (so far)
-
-| Endpoint | What |
+| Endpoint | Purpose |
 | --- | --- |
-| `POST /api/v1/auth/login` | Log in, returns a JWT (public) |
-| `GET /api/v1/auth/me` | The logged-in user |
-| `GET/POST/PUT /api/v1/users` | Manage users (ADMIN) |
+| `POST /api/v1/auth/login`, `GET /api/v1/auth/me` | Log in; the logged-in user |
+| `GET/POST/PUT /api/v1/users` | Manage users |
 
 | Resource | Base path | Filters |
 | --- | --- | --- |
@@ -142,7 +232,7 @@ In Swagger UI click **Authorize** and paste the token. In the `dev` profile the 
 | Products | `/api/v1/products` | `sku`, `name`, `category`, `active` |
 
 Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists accept `page`,
-`size` (max 100) and `sort`. Errors share one JSON format.
+`size` (max 100) and `sort` (low-stock is always sorted by shortage). Errors share one JSON format.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -179,9 +269,6 @@ Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists ac
 | `GET /api/v1/reports/low-stock/alerts?status=` | Alerts raised by the daily job |
 | `POST /api/v1/reports/low-stock/check` | Run the low-stock check now |
 
-Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
-retry, then return 409.
-
 ### Bulk upload
 
 A products CSV (max 2 MB / 5,000 rows) with the columns
@@ -190,76 +277,59 @@ See [docs/sample-products.csv](docs/sample-products.csv) (its last row is wrong 
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" -F file=@docs/sample-products.csv localhost:8080/api/v1/uploads/products
-curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/uploads/1
 ```
 
-The file is processed on a background thread. Good rows are saved even if others fail.
+This needs an admin token. The file is processed in the background; good rows are saved even if
+others fail.
 
-## Run locally
+## Develop locally
 
-Prerequisites: Java 25, Docker Desktop.
+Prerequisites: Java 25 and Docker.
 
 ```bash
-# 1. Start PostgreSQL (exposed on port 5433)
-docker compose up -d
-
-# 2. Start the API (uses wms_user / wms_pass by default)
-./mvnw spring-boot:run
+docker compose up -d        # PostgreSQL only, on port 5433
+./mvnw spring-boot:run      # dev profile
 ```
 
-Using your own PostgreSQL instead of Docker? Pass your credentials:
-
-```bash
-DB_USER=<user> DB_PASS=<password> ./mvnw spring-boot:run
-```
-
-Flyway creates all tables on the first start.
-
-| URL | What |
-| --- | --- |
-| http://localhost:8080/swagger-ui.html | Swagger UI (API docs) |
-| http://localhost:8080/v3/api-docs | OpenAPI spec (JSON) |
-| http://localhost:8080/actuator/health | Health check |
+The `dev` profile has built-in development credentials (`admin` / `Admin@12345`) and loads no demo
+data unless you set `SEED_DEMO_DATA=true` and `DEMO_PASSWORD`.
 
 ## Tests
 
-Docker must be running. The tests start their own throwaway PostgreSQL (Testcontainers), so they
-never touch your data and do not need `docker compose up`.
+Docker must be running. The tests start their own throwaway PostgreSQL.
 
 ```bash
 ./mvnw test      # all tests
-./mvnw verify    # tests, jar, and a build failure if any service class is below 70% line coverage
-open target/site/jacoco/index.html   # coverage report
+./mvnw verify    # tests, jar, and a failure if any service class is below 70% line coverage
+open target/site/jacoco/index.html
 ```
 
-## Postman
-
-Import [postman/wms.postman_collection.json](postman/wms.postman_collection.json) and run the folders
-in order against a running app. Logging in stores the token and created ids are saved automatically.
+A [Postman collection](postman/wms.postman_collection.json) walks through every flow.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DB_URL` | `jdbc:postgresql://localhost:5433/wms` | JDBC URL |
-| `DB_USER` | `wms_user` | Database user |
-| `DB_PASS` | `wms_pass` | Database password |
-| `JWT_SECRET` | dev profile only | Signs tokens, 32+ characters. The app will not start without it outside `dev` |
-| `ADMIN_USERNAME` | `admin` | First admin, created only when no user exists |
-| `ADMIN_PASSWORD` | dev profile only | Password of the first admin |
-| `APP_TIME_ZONE` | `Asia/Kolkata` | Time zone for report days and the 08:00 low-stock job |
-| `SPRING_PROFILES_ACTIVE` | `dev` | `dev` (local) or `docker` |
+| `DB_URL` | local port 5433 | JDBC URL |
+| `DB_USER` / `DB_PASS` | `wms_user` / `wms_pass` | Database login |
+| `JWT_SECRET` | dev profile only | Signs tokens, 32+ characters; required otherwise |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / dev profile only | First admin, created only when no user exists |
+| `SEED_DEMO_DATA` | `false` (`true` in Compose) | Load demo data |
+| `DEMO_PASSWORD` | none | Password of the demo manager and operator |
+| `APP_TIME_ZONE` | `Asia/Kolkata` | Report days and the 08:00 low-stock job |
+| `PORT` | `8080` | HTTP port |
+| `SPRING_PROFILES_ACTIVE` | `dev` | `dev` or `docker` |
 
-## Roadmap
+## Deploying
 
-- [x] Phase 1: project setup, Flyway schema, Swagger, Docker Compose
-- [x] Phase 2: warehouses, locations and products CRUD
-- [x] Phase 3: inventory view, transfers, movement history
-- [x] Phase 4: inbound receiving and putaway
-- [x] Phase 5: outbound allocate, pick, ship, cancel
-- [x] Phase 6: stock adjustments with approval
-- [x] Phase 7: JWT security and roles
-- [x] Phase 8: async bulk CSV upload
-- [x] Phase 9: reports and low-stock alerts
-- [x] Phase 10: unit and integration tests
-- [ ] Phase 11: Dockerfile, deployment, seed data
+The image runs on any container host with a PostgreSQL database. For example, Render (web service
+built from the `Dockerfile`) with a Neon database: set `SPRING_PROFILES_ACTIVE=docker`, `DB_URL`
+(`jdbc:postgresql://<host>/<database>?sslmode=require`), `DB_USER`, `DB_PASS`, `JWT_SECRET` and
+`ADMIN_PASSWORD`, and use `/actuator/health` as the health check. These steps have not been tried
+on a live host yet.
+
+## Known limits
+
+- One application instance: the upload queue is in memory and the daily job has no shared lock.
+- No refresh tokens or logout; a deactivated user's token works until it expires.
+- No partial picking or shipping.

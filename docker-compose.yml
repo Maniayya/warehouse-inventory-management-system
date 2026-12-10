@@ -1,3 +1,5 @@
+# docker compose up -d                          only the database (for running the app yourself)
+# docker compose --profile app up --build       database and application together
 services:
   postgres:
     image: postgres:16
@@ -6,7 +8,7 @@ services:
       POSTGRES_USER: ${DB_USER:-wms_user}
       POSTGRES_PASSWORD: ${DB_PASS:-wms_pass}
     ports:
-      - "5433:5432"   # host port 5433 avoids clashing with any other PostgreSQL on 5432
+      - "${DB_PORT:-5433}:5432"   # host port 5433 avoids clashing with any other PostgreSQL on 5432
     volumes:
       - wms-data:/var/lib/postgresql/data
     healthcheck:
@@ -14,6 +16,25 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  app:
+    profiles: [app]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://postgres:5432/wms
+      DB_USER: ${DB_USER:-wms_user}
+      DB_PASS: ${DB_PASS:-wms_pass}
+      # no defaults for secrets: put them in .env (see .env.example)
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    ports:
+      - "${APP_PORT:-8080}:8080"
 
 volumes:
   wms-data:

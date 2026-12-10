@@ -38,9 +38,12 @@ wms:
     jwt-expiry-minutes: 60
     admin-username: ${ADMIN_USERNAME:admin}
     admin-password: ${ADMIN_PASSWORD:}  # first admin is created only if no user exists yet
+  seed:
+    enabled: ${SEED_DEMO_DATA:false}    # demo warehouses, products, stock and users
+    user-password: ${DEMO_PASSWORD:}    # for the demo manager and operator
 
 server:
-  port: 8080
+  port: ${PORT:8080}          # hosting services such as Render set PORT
 
 management:
   endpoints:
