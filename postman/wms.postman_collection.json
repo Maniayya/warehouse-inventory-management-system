@@ -14,20 +14,6 @@
       }
     ]
   },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "// a short suffix so the collection can be run again without duplicate codes",
-          "if (!pm.collectionVariables.get('run')) {",
-          "    pm.collectionVariables.set('run', Date.now().toString(36).slice(-6));",
-          "}"
-        ]
-      }
-    }
-  ],
   "variable": [
     {
       "key": "baseUrl",
@@ -79,6 +65,16 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// a new suffix on every run, so codes and usernames never collide with an earlier run",
+                  "pm.collectionVariables.set('run', Date.now().toString(36).slice(-6));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
