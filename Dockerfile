@@ -18,6 +18,8 @@ WORKDIR /app
 RUN useradd --system --no-create-home wms
 USER wms
 COPY --from=build /build/app.jar app.jar
+# never run an image with the dev profile: its secret and admin password are public in the repository
+ENV SPRING_PROFILES_ACTIVE=docker
 EXPOSE 8080
 # use at most 75% of the container's memory for the heap
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
