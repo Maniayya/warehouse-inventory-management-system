@@ -3,6 +3,7 @@ package com.maniayya.wms.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
@@ -62,6 +63,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return error(HttpStatus.CONFLICT, "The request conflicts with existing data", request);
     }
 
+    /** The background upload queue is full. */
+    @ExceptionHandler(TaskRejectedException.class)
+    ResponseEntity<ApiError> handleBusy(TaskRejectedException ex, HttpServletRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "Too many uploads in progress, try again later", request);
+    }
+
     /** For example ?sort=unknownField */
     @ExceptionHandler(PropertyReferenceException.class)
     ResponseEntity<ApiError> handleUnknownSortField(PropertyReferenceException ex, HttpServletRequest request) {
@@ -99,6 +106,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case 400 -> "Malformed request: check the JSON body and parameter types";
             case 404 -> "No such endpoint";
             case 405 -> "HTTP method not allowed for this URL";
+            case 413 -> "File is too large (limit 2 MB)";
             case 415 -> "Unsupported content type";
             default -> "Request could not be processed";
         };

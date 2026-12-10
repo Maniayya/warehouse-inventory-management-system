@@ -31,7 +31,7 @@ import java.nio.charset.StandardCharsets;
  * Who may call what, in one place.
  *
  *   public     login, Swagger, health
- *   ADMIN      /users, and creating / changing / deleting warehouses, locations and products
+ *   ADMIN      /users, CSV uploads, and creating / changing / deleting warehouses, locations and products
  *   MANAGER    approve and reject adjustments
  *   OPERATOR   every other change: receive, putaway, transfer, allocate, pick, ship, request adjustments
  *   any role   all GET requests
@@ -63,6 +63,8 @@ public class SecurityConfig {
                     auth.requestMatchers("/actuator/health/**").permitAll();
 
                     auth.requestMatchers(API + "/users/**").hasRole("ADMIN");
+                    // a CSV upload creates products, so it needs the same role as creating one
+                    auth.requestMatchers(HttpMethod.POST, API + "/uploads/**").hasRole("ADMIN");
                     auth.requestMatchers(HttpMethod.POST, API + "/adjustments/*/approve", API + "/adjustments/*/reject")
                             .hasRole("MANAGER");
                     for (HttpMethod method : WRITES) {

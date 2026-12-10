@@ -120,6 +120,17 @@ class SecurityRulesTest {
         assertDenied(call(HttpMethod.POST, "/api/v1/users", Role.MANAGER));
     }
 
+    // ------------------------------------------------------------ bulk upload: ADMIN
+
+    @Test
+    void onlyAdminUploadsFiles() throws Exception {
+        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", null));
+        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", Role.OPERATOR));
+        assertDenied(call(HttpMethod.POST, "/api/v1/uploads/products", Role.MANAGER));
+        assertAllowed(call(HttpMethod.POST, "/api/v1/uploads/products", Role.ADMIN));   // 415: not multipart
+        assertAllowed(call(HttpMethod.GET, "/api/v1/uploads", Role.OPERATOR));
+    }
+
     // ------------------------------------------------------------ operations: OPERATOR and above
 
     @Test

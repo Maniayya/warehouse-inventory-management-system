@@ -7,7 +7,7 @@ stock adjustments with approval, bulk CSV uploads and inventory reports.
 Built to apply real warehouse-management concepts from industry experience on an enterprise
 SCM / DOMS / WMS platform.
 
-> Status: in progress. Phase 7 (JWT security and roles) is done.
+> Status: in progress. Phase 8 (async bulk CSV upload) is done.
 
 ## Tech stack
 
@@ -115,7 +115,7 @@ Get a token from `POST /api/v1/auth/login`. Tokens last 60 minutes.
 | --- | --- |
 | `OPERATOR` | Read everything; receive, put away, transfer, allocate, pick, ship, request adjustments |
 | `MANAGER` | Approve and reject adjustments |
-| `ADMIN` | Manage users; create, change and delete warehouses, locations and products |
+| `ADMIN` | Manage users; upload CSV files; create, change and delete warehouses, locations and products |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
@@ -168,9 +168,25 @@ Each supports GET (list and by id), POST, PUT and DELETE (deactivates). Lists ac
 | `GET /api/v1/adjustments?status=&productId=&locationId=` | List adjustments |
 | `POST /api/v1/adjustments/{id}/approve` | Approve a PENDING adjustment, stock changes now |
 | `POST /api/v1/adjustments/{id}/reject` | Reject a PENDING adjustment |
+| `POST /api/v1/uploads/products` | Bulk-create products from a CSV file; returns 202 and a job (ADMIN) |
+| `GET /api/v1/uploads/{id}` | Job progress and the rows that failed |
+| `GET /api/v1/uploads?status=` | List upload jobs |
 
 Stock changes are transactional and logged. Concurrent updates use optimistic locking with one
 retry, then return 409.
+
+### Bulk upload
+
+A products CSV (max 2 MB / 5,000 rows) with the columns
+`sku,name,unitOfMeasure,reorderLevel,unitPrice` and optionally `description,category,active`.
+See [docs/sample-products.csv](docs/sample-products.csv) (its last row is wrong on purpose).
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -F file=@docs/sample-products.csv localhost:8080/api/v1/uploads/products
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/uploads/1
+```
+
+The file is processed on a background thread. Good rows are saved even if others fail.
 
 ## Run locally
 
@@ -219,7 +235,7 @@ Flyway creates all tables on the first start.
 - [x] Phase 5: outbound allocate, pick, ship, cancel
 - [x] Phase 6: stock adjustments with approval
 - [x] Phase 7: JWT security and roles
-- [ ] Phase 8: async bulk CSV upload
+- [x] Phase 8: async bulk CSV upload
 - [ ] Phase 9: reports and low-stock alerts
 - [ ] Phase 10: unit and integration tests
 - [ ] Phase 11: Dockerfile, deployment, seed data

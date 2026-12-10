@@ -1,0 +1,6 @@
+sku,name,description,category,unitOfMeasure,reorderLevel,unitPrice,active
+BOLT-M8,Hex bolt M8,"Zinc plated, 40 mm",Fasteners,EA,200,0.15,true
+NUT-M8,Hex nut M8,,Fasteners,EA,200,0.05,
+GLOVE-L,Work gloves L,"Cut resistant, level ""C""",Safety,PAIR,25,3.40,true
+TAPE-48,Packing tape 48mm,,Packaging,ROLL,60,1.10,true
+BAD-PRICE,Row with a wrong price,,Test,EA,1,abc,true
